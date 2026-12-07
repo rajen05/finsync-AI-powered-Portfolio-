@@ -5,8 +5,6 @@ import { useMarketData } from '../context/MarketDataProvider';
 import { useTheme } from '../context/ThemeContext';
 import FinSyncLogo from '../icon/Finsync.png';
 
-const API_KEY = (process.env.API_KEY || process.env.GEMINI_API_KEY);
-const hasApiKey = !!API_KEY;
 
 interface HeaderProps {
   currentPage?: string;
@@ -130,13 +128,6 @@ const Header: React.FC<HeaderProps> = ({ currentPage, setCurrentPage, user }) =>
           </div>
         </div>
       </header>
-      {!hasApiKey && (
-        <div className="bg-yellow-600 text-white px-4 py-2">
-          <div className="max-w-7xl mx-auto text-sm">
-            ⚠️ <strong>API Key Missing:</strong> Using mock data. Add <code className="bg-yellow-700 px-1 rounded">GEMINI_API_KEY</code> to <code className="bg-yellow-700 px-1 rounded">.env.local</code> for live market data.
-          </div>
-        </div>
-      )}
     </>
   );
 };

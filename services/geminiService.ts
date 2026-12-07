@@ -1,5 +1,5 @@
 // Fix: This file was a placeholder. It is now implemented with functions that call the Gemini API to fetch financial data required by various components.
-import { GoogleGenAI, Type } from "@google/genai";
+import { runGeminiTask } from './geminiClient';
 import { StockDetails, NewsArticle, HeatmapStock, TopMover } from '../types';
 import { getFromCache, setInCache } from './cachingService';
 import { fetchCryptoPrices, isCrypto } from './cryptoService';
@@ -25,102 +25,7 @@ async function fetchYahooFinance(symbol: string, range: string = '1d', interval:
     }
 }
 
-const API_KEY = process.env.API_KEY || process.env.GEMINI_API_KEY || import.meta.env.VITE_GEMINI_API_KEY || import.meta.env.GEMINI_API_KEY;
-const hasApiKey = !!API_KEY;
-
-console.log('🔑 API Key Check:', {
-    hasApiKey,
-    API_KEY_length: API_KEY?.length || 0,
-    VITE_GEMINI_API_KEY: !!import.meta.env.VITE_GEMINI_API_KEY,
-    GEMINI_API_KEY: !!import.meta.env.GEMINI_API_KEY,
-    process_env_API_KEY: !!process.env.API_KEY,
-    process_env_GEMINI_API_KEY: !!process.env.GEMINI_API_KEY,
-    allEnvVars: Object.keys(import.meta.env)
-});
-
-if (!hasApiKey) {
-    console.warn('⚠️ Gemini API key not found. Set GEMINI_API_KEY in .env.local file. Using mock data for now.');
-} else {
-    console.log('✅ Gemini API key loaded successfully');
-}
-
-const ai = hasApiKey ? new GoogleGenAI({ apiKey: API_KEY as string }) : null;
-
-// Schemas for JSON responses from Gemini
-const stockDetailsSchema = {
-    type: Type.OBJECT,
-    properties: {
-        ticker: { type: Type.STRING },
-        companyName: { type: Type.STRING },
-        currentPrice: { type: Type.NUMBER },
-        change: { type: Type.NUMBER },
-        changePercent: { type: Type.NUMBER },
-        dayRange: { type: Type.STRING },
-        yearRange: { type: Type.STRING },
-        marketCap: { type: Type.STRING },
-        peRatio: { type: Type.NUMBER, nullable: true },
-        dividendYield: { type: Type.NUMBER, nullable: true },
-        historicalData: {
-            type: Type.ARRAY,
-            items: {
-                type: Type.OBJECT,
-                properties: {
-                    date: { type: Type.STRING },
-                    price: { type: Type.NUMBER }
-                },
-                required: ['date', 'price']
-            }
-        },
-        news: {
-            type: Type.ARRAY,
-            items: {
-                type: Type.OBJECT,
-                properties: {
-                    headline: { type: Type.STRING },
-                    url: { type: Type.STRING },
-                    source: { type: Type.STRING },
-                    summary: { type: Type.STRING }
-                },
-                required: ['headline', 'url', 'source', 'summary']
-            }
-        },
-        logoUrl: { type: Type.STRING, nullable: true }
-    },
-    required: [
-        'ticker', 'companyName', 'currentPrice', 'change', 'changePercent', 'dayRange', 'yearRange', 'marketCap', 'historicalData', 'news'
-    ]
-};
-
-const topMoversSchema = {
-    type: Type.ARRAY,
-    items: {
-        type: Type.OBJECT,
-        properties: {
-            ticker: { type: Type.STRING },
-            companyName: { type: Type.STRING },
-            price: { type: Type.NUMBER },
-            change: { type: Type.NUMBER },
-            changePercent: { type: Type.NUMBER }
-        },
-        required: ['ticker', 'companyName', 'price', 'change', 'changePercent']
-    }
-};
-
-const heatmapSchema = {
-    type: Type.ARRAY,
-    items: {
-        type: Type.OBJECT,
-        properties: {
-            ticker: { type: Type.STRING },
-            companyName: { type: Type.STRING },
-            changePercent: { type: Type.NUMBER },
-            marketCap: { type: Type.NUMBER },
-            sector: { type: Type.STRING },
-            logoUrl: { type: Type.STRING, nullable: true }
-        },
-        required: ['ticker', 'companyName', 'changePercent', 'marketCap', 'sector']
-    }
-};
+// Gemini runs server-side (api/gemini.ts); the API key never reaches the browser.
 
 const CACHE_DURATION_DETAILS = 30 * 60 * 1000; // 30 minutes (increased from 5)
 const CACHE_DURATION_MARKET = 15 * 60 * 1000; // 15 minutes (increased from 2)
@@ -202,21 +107,11 @@ export const fetchStockDetails = async (symbol: string): Promise<StockDetails> =
     }
     
     // Priority 2: Fallback to Gemini AI
-    if (hasApiKey && ai) {
+    {
         try {
             console.log(`🔄 SECONDARY: Trying Gemini AI for ${symbol}...`);
-            const prompt = `Provide stock information for "${symbol}": company name, current price, day's change, day's range, 52-week range, market cap, P/E ratio, dividend yield. Include last 30 days of daily closing prices and 5 recent news articles.`;
-            
-            const response = await ai.models.generateContent({
-                model: 'gemini-2.5-flash',
-                contents: prompt,
-                config: {
-                    responseMimeType: 'application/json',
-                    responseSchema: stockDetailsSchema,
-                }
-            });
-            
-            const data = parseJsonResponse<StockDetails>(response.text, `stock details for ${symbol}`);
+            const text = await runGeminiTask('stockDetails', { symbol });
+            const data = parseJsonResponse<StockDetails>(text, `stock details for ${symbol}`);
             if (data) {
                 console.log(`✅ SECONDARY SUCCESS: Stock details from Gemini AI for ${symbol}`);
                 setInCache(cacheKey, data);
@@ -249,23 +144,12 @@ export const getStockAnalysis = async (ticker: string, companyName: string, news
         return cachedData;
     }
 
-    if (!hasApiKey || !ai) {
-        throw new Error('Gemini API key not configured. Please add GEMINI_API_KEY to your environment variables.');
-    }
-
     try {
-        const newsContext = news.slice(0, 5).map(n => `- ${n.headline}: ${n.summary}`).join('\n');
-        const prompt = `Based on the following recent news for ${companyName} (${ticker}), provide a brief, balanced "bull vs. bear" analysis for a potential investor. Summarize the key positive and negative points from the news. Conclude with a neutral summary of the overall sentiment. Format the response in Markdown.
-
-Recent News:
-${newsContext}`;
-
-        const response = await ai.models.generateContent({
-            model: 'gemini-2.5-flash',
-            contents: prompt
+        const analysis = await runGeminiTask('stockAnalysis', {
+            ticker,
+            companyName,
+            news: news.slice(0, 5).map(n => ({ headline: n.headline, summary: n.summary })),
         });
-
-        const analysis = response.text;
         setInCache(cacheKey, analysis);
         return analysis;
     } catch (error: any) {
@@ -337,21 +221,11 @@ export const fetchTopMoversData = async (): Promise<TopMover[]> => {
     }
     
     // Priority 2: Fallback to Gemini AI
-    if (hasApiKey && ai) {
+    {
         try {
             console.log('🔄 SECONDARY: Trying Gemini AI for top movers...');
-            const prompt = `List the top 6 market movers today from major US stocks. Include 3 top gainers and 3 top losers. For each: ticker, company name, current price, change value, change percentage.`;
-            
-            const response = await ai.models.generateContent({
-                model: 'gemini-2.5-flash',
-                contents: prompt,
-                config: {
-                    responseMimeType: 'application/json',
-                    responseSchema: topMoversSchema,
-                }
-            });
-            
-            const data = parseJsonResponse<TopMover[]>(response.text, 'top movers');
+            const text = await runGeminiTask('topMovers');
+            const data = parseJsonResponse<TopMover[]>(text, 'top movers');
             if (data && data.length > 0) {
                 console.log('✅ SECONDARY SUCCESS: Top movers from Gemini AI:', data.length);
                 setInCache(cacheKey, data);
@@ -440,21 +314,11 @@ export const fetchHeatmapData = async (): Promise<HeatmapStock[]> => {
     }
     
     // Priority 2: Fallback to Gemini AI
-    if (hasApiKey && ai) {
+    {
         try {
             console.log('🔄 SECONDARY: Trying Gemini AI as fallback...');
-            const prompt = `Generate data for a stock market heatmap. Provide a list of 50 major S&P 500 companies from diverse sectors. For each: ticker, company name, today's percentage change (realistic -5% to +5%), market cap, sector.`;
-            
-            const response = await ai.models.generateContent({
-                model: 'gemini-2.5-flash',
-                contents: prompt,
-                config: {
-                    responseMimeType: 'application/json',
-                    responseSchema: heatmapSchema,
-                }
-            });
-            
-            const data = parseJsonResponse<HeatmapStock[]>(response.text, 'heatmap data');
+            const text = await runGeminiTask('heatmap');
+            const data = parseJsonResponse<HeatmapStock[]>(text, 'heatmap data');
             if (data && data.length > 0) {
                 console.log('✅ SECONDARY SUCCESS: Heatmap from Gemini AI:', data.length, 'stocks');
                 setInCache(cacheKey, data);

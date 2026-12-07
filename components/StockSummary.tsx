@@ -1,10 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
-import { GoogleGenAI } from '@google/genai';
 import { useMarketData } from '../context/MarketDataProvider';
-
-const API_KEY = process.env.API_KEY || process.env.GEMINI_API_KEY;
-const ai = API_KEY ? new GoogleGenAI({ apiKey: API_KEY as string }) : null;
+import { runGeminiTask } from '../services/geminiClient';
 
 export const StockSummary: React.FC = () => {
   const [summary, setSummary] = useState<string>('');
@@ -17,50 +14,24 @@ export const StockSummary: React.FC = () => {
   }, [topMovers, heatmapData]);
 
   const generateMarketSummary = async () => {
-    if (!ai) {
-      setSummary('AI-powered market summary is currently unavailable. Please add your Gemini API key to enable this feature.');
-      setLoading(false);
-      return;
-    }
-
     try {
       setLoading(true);
       setError(null);
 
-      // Prepare market context
       const topGainers = topMovers?.filter(m => m.changePercent > 0).slice(0, 3) || [];
       const topLosers = topMovers?.filter(m => m.changePercent < 0).slice(0, 3) || [];
-      
-      const marketContext = `
-Top Gainers Today:
-${topGainers.map(m => `- ${m.ticker} (${m.companyName}): +${m.changePercent.toFixed(2)}%`).join('\n')}
-
-Top Losers Today:
-${topLosers.map(m => `- ${m.ticker} (${m.companyName}): ${m.changePercent.toFixed(2)}%`).join('\n')}
-
-Total stocks tracked: ${heatmapData?.length || 0}
-`;
-
-      const prompt = `You are a professional stock market analyst. Based on the following market data, provide a concise, insightful summary of today's stock market performance. Include:
-
-1. Overall market sentiment (bullish/bearish/neutral)
-2. Key trends and notable movements
-3. Sector highlights
-4. Brief outlook for investors
-
-Keep it under 150 words, professional yet accessible. Use bullet points where appropriate.
-
-Market Data:
-${marketContext}
-
-Provide the summary in markdown format.`;
-
-      const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
-        contents: prompt,
+      const pick = (m: { ticker: string; companyName: string; changePercent: number }) => ({
+        ticker: m.ticker,
+        companyName: m.companyName,
+        changePercent: m.changePercent,
       });
 
-      const generatedSummary = response.text;
+      // The prompt is built on the server (api/gemini.ts)
+      const generatedSummary = await runGeminiTask('marketSummary', {
+        gainers: topGainers.map(pick),
+        losers: topLosers.map(pick),
+        tracked: heatmapData?.length || 0,
+      });
       setSummary(generatedSummary);
     } catch (err) {
       console.error('Error generating market summary:', err);
