@@ -86,7 +86,7 @@ export const MarketDataProvider: React.FC<MarketDataProviderProps> = ({ children
       if (criticalFailed) {
         console.error("❌ ALL market data sources failed");
         const errorMsg = results[0].status === 'rejected' ? results[0].reason?.message : 'Unknown error';
-        setError(`Data fetch failed: ${errorMsg}. Please check your internet connection or add GEMINI_API_KEY to environment variables.`);
+        setError(`Data fetch failed: ${errorMsg}. Please check your internet connection and try again.`);
       } else if (results[0].status === 'rejected' || results[1].status === 'rejected') {
         console.warn("⚠️ Some data sources failed, but app is still functional");
         // Don't set error - app can still work with partial data
