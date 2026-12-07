@@ -1,4 +1,6 @@
-# FinSync - AI Powered Invested Portfolio APP
+# FinSync: AI-Powered Investment Portfolio App
+
+**Live app:** [finsync.rajenk.dev](https://finsync.rajenk.dev)
 
 A modern, full-stack investment portfolio management platform for tracking stocks and cryptocurrency with real-time market data, AI-powered insights, and comprehensive analytics.
 
@@ -16,7 +18,12 @@ A modern, full-stack investment portfolio management platform for tracking stock
 
 | Watchlist | AI Assistant | Transactions Management |
 |-----------|--------------|-------------------------|
-| ![Watchlist](/icon/5.png) | ![AI Assistant](icon/7.png) | ![Transactions Management](/icon/4.png) || ![Market Data](/icon/6.png) |
+| ![Watchlist](/icon/5.png) | ![AI Assistant](/icon/7.png) | ![Transactions Management](/icon/4.png) |
+
+| Market Data |
+|-------------|
+| ![Market Data](/icon/6.png) |
+
 ---
 
 ## 📑 Table of Contents
@@ -192,8 +199,8 @@ A modern, full-stack investment portfolio management platform for tracking stock
 
 #### 1. Clone Repository
 ```bash
-git clone https://github.com/YOUR_USERNAME/finsync-portfolio.git
-cd finsync-portfolio
+git clone https://github.com/rajen05/finsync-AI-powered-Portfolio-.git
+cd finsync-AI-powered-Portfolio-
 ```
 
 #### 2. Install Dependencies
